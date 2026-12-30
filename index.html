@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>週會即時紀錄</title>
+<style>
+:root{--bg:#0b1220;--panel:#111b2e;--panel2:#16233a;--line:#24344f;--tx:#e6edf7;--mut:#8fa1bd;--acc:#4da3ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 12px}
+header h1{font-size:18px;margin:0 0 8px}
+#meet-chips{display:flex;gap:6px;flex-wrap:wrap}
+#meet-chips button{flex:1 1 auto;border:1px solid var(--line);background:var(--panel2);color:var(--tx);border-radius:999px;padding:10px;font-size:15px;cursor:pointer}
+#meet-chips button.on{background:var(--acc);border-color:var(--acc);color:#04122b;font-weight:700}
+#meet-st{font-size:12px;color:var(--mut);margin-top:6px}.dn{color:#f87171}
+main{max-width:760px;margin:0 auto;padding:8px 12px 90px}
+#meet-list{display:flex;flex-direction:column;gap:10px;padding-top:10px}
+.mb{max-width:92%;background:var(--panel);border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:10px 12px;align-self:flex-start}
+.mb.me{align-self:flex-end;background:#16345f;border-color:#24508f;border-radius:14px 14px 4px 14px}
+.mb .who{font-size:13px;color:var(--mut);margin-bottom:4px}.mb .who b{color:var(--tx)}
+.mb .tx{font-size:17px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.mb.sys{align-self:center;background:transparent;border:0;color:var(--mut);text-align:center;max-width:100%}
+.mb.sys .tx{font-size:14px}
+.m1{color:#fbbf24}.m2{color:#34d399}
+#meet-new{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:6;background:var(--acc);color:#04122b;border:0;border-radius:999px;padding:12px 20px;font-size:16px;font-weight:700;display:none}
+#meet-empty{color:var(--mut);text-align:center;padding:40px 10px;font-size:16px;line-height:1.7}
+</style></head><body>
+<header><h1>週會即時紀錄 <span id="meet-day" style="font-size:13px;color:var(--mut)"></span></h1>
+<div id="meet-chips"><button data-m="0" class="on">全部</button><button data-m="1">第一場 22:30 交易</button><button data-m="2">第二場 23:00 日常</button></div>
+<div id="meet-st">載入中…</div></header>
+<main><div id="meet-list"></div><div id="meet-empty" style="display:none"></div></main>
+<button id="meet-new">⬇ 有新訊息</button>
+<script>
+(function(){
+var S={m:0,msgs:[],lastOk:0,err:"",busy:false,pinned:true,n:-1};
+function $(i){return document.getElementById(i);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function today(){return new Date(Date.now()+8*3600*1000).toISOString().slice(0,10);}
+function load(){
+  return fetch("data/today.json?cb="+Date.now(),{cache:"no-store"}).then(function(r){
+    if(r.status===404){S.msgs=[];S.day=today();S.lastOk=Date.now();S.err="";render();return;}
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    return r.json().then(function(o){S.day=o.day||today();S.msgs=o.msgs||[];S.gen=o.generated||"";S.lastOk=Date.now();S.err="";render();});
+  });
+}
+function render(){
+  $("meet-day").textContent=S.day||today();
+  var list=$("meet-list"),em=$("meet-empty");var ms=S.msgs.filter(function(x){return !S.m||x.meeting===S.m;});
+  var near=(window.innerHeight+window.scrollY)>=document.documentElement.scrollHeight-120;
+  var oldN=list.childElementCount;
+  if(ms.length!==S.n||S.renderedM!==S.m){
+    list.innerHTML=ms.map(function(x){var sys=x.speaker==="系統";var me=x.speaker==="小綸秘書長";
+      return '<div class="mb'+(sys?" sys":me?" me":"")+'"><div class="who"><b>'+esc(x.speaker)+'</b> · '+esc((x.t||"").slice(11,19))+(S.m?"":' · <span class="m'+x.meeting+'">第'+(x.meeting===1?"一":"二")+'場</span>')+'</div><div class="tx">'+esc(x.text)+'</div></div>';}).join("");
+    if(S.pinned||near||oldN===0){setTimeout(function(){window.scrollTo(0,document.documentElement.scrollHeight);},30);$("meet-new").style.display="none";}
+    else if(ms.length>oldN)$("meet-new").style.display="block";
+    S.n=ms.length;S.renderedM=S.m;
+  }
+  if(!ms.length){em.style.display="";em.innerHTML="等待會議開始<br>開會後訊息會自動出現在這裡。";}else em.style.display="none";
+  status();
+}
+function status(){var t=S.lastOk?new Date(S.lastOk+8*3600*1000).toISOString().slice(11,19):"—";
+  $("meet-st").innerHTML=(S.err?'<span class="dn">⚠ '+esc(S.err)+'</span> · ':"")+"共 "+S.msgs.length+" 則 · 每 15 秒自動更新 · 上次讀取 "+t+"（台北）"+(S.gen?" · 資料時間 "+esc(S.gen.slice(11,19)):"");}
+function tick(){if(document.visibilityState==="hidden"||S.busy)return;S.busy=true;load().catch(function(e){S.err=String(e&&e.message||e);status();}).then(function(){S.busy=false;});}
+document.addEventListener("scroll",function(){var near=(window.innerHeight+window.scrollY)>=document.documentElement.scrollHeight-120;S.pinned=near;if(near)$("meet-new").style.display="none";},{passive:true});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")tick();});
+$("meet-new").onclick=function(){S.pinned=true;window.scrollTo(0,document.documentElement.scrollHeight);this.style.display="none";};
+Array.prototype.forEach.call(document.querySelectorAll("#meet-chips button"),function(b){b.onclick=function(){S.m=+b.getAttribute("data-m");Array.prototype.forEach.call(document.querySelectorAll("#meet-chips button"),function(x){x.className=x===b?"on":"";});S.pinned=true;S.n=-1;render();};});
+setInterval(tick,15000);tick();
+})();
+</script></body></html>
